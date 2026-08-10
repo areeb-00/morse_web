@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MORSE_CODE_DICT, englishToMorse, playAudioTone, playMorseSequence } from '../lib/morse';
 import { socket } from '../lib/platform';
 

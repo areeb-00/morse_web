@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { GAME_LIBRARY } from '../data/academy';
 import { buildGameRound, formatClock } from '../lib/platform';
 import {

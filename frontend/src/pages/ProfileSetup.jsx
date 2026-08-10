@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_ROOT, DEFAULT_AVATAR, DEFAULT_PROGRESS, buildAuthRequest, mergeProgress } from '../lib/platform';

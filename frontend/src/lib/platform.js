@@ -1,4 +1,4 @@
-﻿import { io } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { CHARACTER_BANK, LESSONS, WORD_BANK } from '../data/academy';
 import { englishToMorse } from './morse';
 
