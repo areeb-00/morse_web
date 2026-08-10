@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import axios from 'axios';
 import {
-  API_ROOT,
   DEFAULT_AVATAR,
   DEFAULT_PROGRESS,
+  fetchPublicProfile,
   mergeProgress,
 } from '../lib/platform';
 
@@ -13,25 +12,29 @@ function ProfileView() {
   const { username } = useParams();
   const [viewProfile, setViewProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchProfile = async () => {
+    const loadProfile = async () => {
       try {
-        const response = await axios.get(`${API_ROOT}/users/${username}`);
-        setViewProfile(response.data);
-      } catch (error) {
-        console.error('Unable to load profile:', error);
-        setViewProfile(null);
+        const data = await fetchPublicProfile(username);
+        setViewProfile(data);
+      } catch (err) {
+        console.error('Unable to load profile:', err);
+        setError('Unable to load this profile right now.');
       } finally {
         setLoading(false);
       }
     };
-
-    fetchProfile();
+    loadProfile();
   }, [username]);
 
   if (loading) {
     return <div className="surface-card helper-text">Loading operator profile...</div>;
+  }
+
+  if (error) {
+    return <div className="surface-card feedback-banner error">{error}</div>;
   }
 
   if (!viewProfile) {

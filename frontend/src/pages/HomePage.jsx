@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-function HomePage({ user, profile, progress, onEmailAuth, onGoogleAuth, onDemoAuth, forceAuth = false }) {
+function HomePage({ user, profile, progress, onEmailAuth, forceAuth = false }) {
   const navigate = useNavigate();
   const [authMode, setAuthMode] = useState('signup');
   const [emailInput, setEmailInput] = useState('');
@@ -67,41 +67,18 @@ function HomePage({ user, profile, progress, onEmailAuth, onGoogleAuth, onDemoAu
       return;
     }
 
-    setBusy(true);
-
-    try {
-      const result = await onEmailAuth(authMode, emailInput.trim(), passwordInput);
-      navigate(result.profile?.username ? '/dashboard' : '/setup');
-    } catch (error) {
-      setAuthError(error.message || 'Authentication failed. Please try again.');
-    } finally {
-      setBusy(false);
+    if (passwordInput.length < 6) {
+      setAuthError('Password must be at least 6 characters long.');
+      return;
     }
-  };
 
-  const handleGoogleSubmit = async () => {
-    setAuthError('');
     setBusy(true);
 
     try {
-      const result = await onGoogleAuth();
-      navigate(result.profile?.username ? '/dashboard' : '/setup');
-    } catch (error) {
-      setAuthError(error.message || 'Google sign-in is unavailable right now.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDemoSubmit = async () => {
-    setAuthError('');
-    setBusy(true);
-
-    try {
-      await onDemoAuth();
+      await onEmailAuth(authMode, emailInput.trim(), passwordInput);
       navigate('/setup');
     } catch (error) {
-      setAuthError(error.message || 'Demo mode could not start.');
+      setAuthError(error.message || 'Authentication failed. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -184,7 +161,7 @@ function HomePage({ user, profile, progress, onEmailAuth, onGoogleAuth, onDemoAu
           <p className="eyebrow">Authentication</p>
           <h3 className="section-title">Start your operator session</h3>
           <p className="section-copy">
-            Use Firebase email login, Google sign-in, or a safe demo session for local testing.
+            Create an account or log in with your email and password to join the academy.
           </p>
         </div>
 
@@ -221,17 +198,6 @@ function HomePage({ user, profile, progress, onEmailAuth, onGoogleAuth, onDemoAu
             {busy ? 'Working...' : authMode === 'signup' ? 'Create operator account' : 'Log in'}
           </button>
         </form>
-
-        <div className="divider-line">or continue another way</div>
-
-        <div className="stack-actions">
-          <button type="button" className="action-button secondary" onClick={handleGoogleSubmit} disabled={busy}>
-            Continue with Google
-          </button>
-          <button type="button" className="action-button ghost" onClick={handleDemoSubmit} disabled={busy}>
-            Launch local demo mode
-          </button>
-        </div>
       </section>
     </div>
   );

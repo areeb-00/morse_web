@@ -1,6 +1,8 @@
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MORSE_CODE_DICT, englishToMorse, playAudioTone, playMorseSequence } from '../lib/morse';
-import { socket } from '../lib/platform';
+import { supabase } from '../lib/supabaseClient';
+
+const SIGNALS_TABLE = 'morse_signals';
 
 function MorseLab({ user, profile }) {
   const [signals, setSignals] = useState([]);
@@ -17,48 +19,51 @@ function MorseLab({ user, profile }) {
     window.setTimeout(() => setActiveKey(''), 180);
   };
 
-  const emitSignal = (signal) => {
+  const emitSignal = async (signal) => {
     const sender = profile?.username || user?.email || 'guest';
-    const payload = {
-      user: sender,
-      signal,
-      timestamp: new Date().toISOString(),
-    };
 
-    socket.emit('morse-signal', payload);
-    appendSignal({ ...payload, user: 'You' });
     playAudioTone(signal);
     pulseKey(signal === '.' ? 'dot' : 'dash');
+    appendSignal({ sender_name: 'You', signal, timestamp: new Date().toISOString() });
+
+    try {
+      await supabase.from(SIGNALS_TABLE).insert({ sender_name: sender, signal });
+    } catch (error) {
+      console.warn('Unable to broadcast signal:', error);
+    }
   };
 
-  const emitSignalFromEffect = useEffectEvent((signal) => {
-    emitSignal(signal);
-  });
-
   useEffect(() => {
-    const handleIncomingSignal = (payload) => {
-      appendSignal(payload);
-      playAudioTone(payload.signal);
-    };
+    const channel = supabase
+      .channel('morse-lab-signals')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: SIGNALS_TABLE },
+        (payload) => {
+          const row = payload.new;
+          if (row.sender_name === (profile?.username || user?.email)) return;
+          appendSignal({ sender_name: row.sender_name, signal: row.signal, timestamp: row.created_at });
+          playAudioTone(row.signal);
+        }
+      )
+      .subscribe();
 
-    socket.on('morse-signal', handleIncomingSignal);
-    return () => socket.off('morse-signal', handleIncomingSignal);
-  }, []);
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [profile?.username, user?.email]);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA') {
-        return;
-      }
+      if (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA') return;
 
       if (event.code === 'Space') {
         event.preventDefault();
-        emitSignalFromEffect('.');
+        void emitSignal('.');
       }
-
       if (event.code === 'Enter') {
         event.preventDefault();
-        emitSignalFromEffect('-');
+        void emitSignal('-');
       }
     };
 
@@ -72,19 +77,15 @@ function MorseLab({ user, profile }) {
 
   const broadcastText = () => {
     const sequence = englishToMorse(textInput);
-
-    if (!sequence) {
-      return;
-    }
+    if (!sequence) return;
 
     let offset = 0;
     sequence.split('').forEach((character) => {
       if (character === '.' || character === '-') {
-        window.setTimeout(() => emitSignal(character), offset);
+        window.setTimeout(() => void emitSignal(character), offset);
         offset += character === '.' ? 140 : 320;
         return;
       }
-
       if (character === ' ' || character === '/') {
         offset += 180;
       }
@@ -106,7 +107,7 @@ function MorseLab({ user, profile }) {
           <button
             type="button"
             className={`signal-key dot ${activeKey === 'dot' ? 'active' : ''}`}
-            onMouseDown={() => emitSignal('.')}
+            onMouseDown={() => void emitSignal('.')}
           >
             <span>.</span>
             <small>Dot / Space</small>
@@ -114,7 +115,7 @@ function MorseLab({ user, profile }) {
           <button
             type="button"
             className={`signal-key dash ${activeKey === 'dash' ? 'active' : ''}`}
-            onMouseDown={() => emitSignal('-')}
+            onMouseDown={() => void emitSignal('-')}
           >
             <span>-</span>
             <small>Dash / Enter</small>
@@ -154,7 +155,7 @@ function MorseLab({ user, profile }) {
         <div className="stream-box">
           {signals.map((signal, index) => (
             <div key={`${signal.timestamp}-${index}`} className="stream-entry">
-              <strong>{signal.user}</strong>
+              <strong>{signal.sender_name}</strong>
               <span>{signal.signal}</span>
             </div>
           ))}

@@ -1,13 +1,14 @@
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
 import {
-  API_ROOT,
   DEFAULT_AVATAR,
-  buildAuthRequest,
+  fetchConversations,
+  fetchMessages,
   formatTimestamp,
-  socket,
+  searchUsers,
+  sendMessage,
 } from '../lib/platform';
+import { supabase } from '../lib/supabaseClient';
 import { englishToMorse, morseToEnglish, playAudioTone, playMorseSequence } from '../lib/morse';
 
 function Messenger({ user, profile }) {
@@ -22,124 +23,110 @@ function Messenger({ user, profile }) {
   const [loadingThread, setLoadingThread] = useState(false);
   const [error, setError] = useState('');
   const threadEndRef = useRef(null);
-  const selectedUsername = selectedContact?.username || '';
+  const selectedContactId = selectedContact?.id || '';
 
   const encodedPreview = englishToMorse(draftMessage);
   const activeDirectory = searchQuery.trim().length >= 2 ? directoryResults : conversations;
 
-  const refreshConversationList = async () => {
-    if (!user || !profile?.username) {
-      return;
-    }
-
+  const refreshConversationList = useCallback(async () => {
+    if (!user?.id) return;
     setLoadingList(true);
     setError('');
-
     try {
-      const request = await buildAuthRequest(user);
-      const response = await axios.get(`${API_ROOT}/users/conversations/all`, request);
-      setConversations(response.data);
-
-      if (!selectedUsername && response.data.length > 0) {
-        setSelectedContact(response.data[0]);
+      const data = await fetchConversations(user.id);
+      setConversations(data);
+      if (!selectedContactId && data.length > 0) {
+        setSelectedContact(data[0]);
       }
-    } catch (requestError) {
-      console.error('Unable to load conversations:', requestError);
+    } catch (err) {
+      console.error('Unable to load conversations:', err);
       setError('Unable to load conversations right now.');
     } finally {
       setLoadingList(false);
     }
-  };
+  }, [user?.id, selectedContactId]);
 
-  const loadConversations = useEffectEvent(() => {
-    void refreshConversationList();
-  });
-
-  const loadThread = useEffectEvent(async () => {
-    if (!selectedUsername || !profile?.username) {
+  const loadThread = useCallback(async () => {
+    if (!selectedContactId || !user?.id) {
       setMessages([]);
       return;
     }
-
     setLoadingThread(true);
     setError('');
-
     try {
-      const request = await buildAuthRequest(user);
-      const response = await axios.get(`${API_ROOT}/users/messages/${selectedUsername}`, request);
-      setMessages(response.data);
-    } catch (requestError) {
-      console.error('Unable to load thread:', requestError);
+      const data = await fetchMessages(user.id, selectedContactId);
+      setMessages(data);
+    } catch (err) {
+      console.error('Unable to load thread:', err);
       setError('Unable to load this conversation.');
     } finally {
       setLoadingThread(false);
     }
-  });
-
-  const handleIncomingPrivateMessage = useEffectEvent((message) => {
-    if (!profile?.username) {
-      return;
-    }
-
-    if (message.sender !== profile.username && message.recipient !== profile.username) {
-      return;
-    }
-
-    if (selectedUsername && (message.sender === selectedUsername || message.recipient === selectedUsername)) {
-      setMessages((current) => {
-        if (current.some((entry) => entry._id && entry._id === message._id)) {
-          return current;
-        }
-
-        return [...current, message];
-      });
-    }
-
-    if (message.sender !== profile.username) {
-      playAudioTone('.');
-    }
-
-    loadConversations();
-  });
+  }, [selectedContactId, user?.id]);
 
   useEffect(() => {
-    loadConversations();
-  }, [user, profile?.username]);
+    refreshConversationList();
+  }, [refreshConversationList]);
 
   useEffect(() => {
-    if (!profile?.username || searchQuery.trim().length < 2) {
+    if (!user?.id || searchQuery.trim().length < 2) {
       setDirectoryResults([]);
       return undefined;
     }
-
     const timeoutId = window.setTimeout(async () => {
       try {
-        const request = await buildAuthRequest(user);
-        const response = await axios.get(
-          `${API_ROOT}/users/search/query?q=${encodeURIComponent(searchQuery.trim())}`,
-          request
-        );
-        setDirectoryResults(response.data);
-      } catch (requestError) {
-        console.error('Search failed:', requestError);
+        const results = await searchUsers(searchQuery, user.id);
+        setDirectoryResults(results);
+      } catch (err) {
+        console.error('Search failed:', err);
       }
     }, 250);
-
     return () => window.clearTimeout(timeoutId);
-  }, [searchQuery, user, profile?.username]);
+  }, [searchQuery, user?.id]);
 
   useEffect(() => {
-    void loadThread();
-  }, [selectedUsername, profile?.username, user]);
+    loadThread();
+  }, [loadThread]);
 
   useEffect(() => {
-    const listener = (message) => {
-      handleIncomingPrivateMessage(message);
+    if (!user?.id || !selectedContactId) return undefined;
+
+    const channel = supabase
+      .channel(`messages:${user.id}:${selectedContactId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `recipient_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const newMsg = payload.new;
+          if (newMsg.sender_id !== selectedContactId && newMsg.recipient_id !== selectedContactId) return;
+          setMessages((current) => {
+            if (current.some((m) => m.id === newMsg.id)) return current;
+            return [...current, {
+              id: newMsg.id,
+              senderId: newMsg.sender_id,
+              recipientId: newMsg.recipient_id,
+              morseCode: newMsg.morse_code,
+              originalEnglish: newMsg.original_english,
+              timestamp: newMsg.created_at,
+            }];
+          });
+          if (newMsg.sender_id !== user.id) {
+            playAudioTone('.');
+          }
+          refreshConversationList();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
     };
-
-    socket.on('private-message', listener);
-    return () => socket.off('private-message', listener);
-  }, []);
+  }, [user?.id, selectedContactId, refreshConversationList]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -147,30 +134,21 @@ function Messenger({ user, profile }) {
 
   const handleSendMessage = async (event) => {
     event.preventDefault();
-
-    if (!draftMessage.trim() || !selectedContact) {
-      return;
-    }
+    if (!draftMessage.trim() || !selectedContact) return;
 
     try {
-      const request = await buildAuthRequest(user);
-      const response = await axios.post(
-        `${API_ROOT}/users/messages`,
-        {
-          recipient: selectedContact.username,
-          morseCode: englishToMorse(draftMessage),
-          originalEnglish: draftMessage.trim(),
-        },
-        request
+      const newMsg = await sendMessage(
+        user.id,
+        selectedContact.id,
+        englishToMorse(draftMessage),
+        draftMessage.trim()
       );
-
-      setMessages((current) => [...current, response.data]);
-      socket.emit('private-message', response.data);
+      setMessages((current) => [...current, newMsg]);
       setDraftMessage('');
       await refreshConversationList();
-    } catch (requestError) {
-      console.error('Unable to send message:', requestError);
-      setError(requestError.response?.data?.error || 'Unable to send that message right now.');
+    } catch (err) {
+      console.error('Unable to send message:', err);
+      setError(err.message || 'Unable to send that message right now.');
     }
   };
 
@@ -202,9 +180,9 @@ function Messenger({ user, profile }) {
         <div className="conversation-list">
           {activeDirectory.map((contact) => (
             <button
-              key={contact.username}
+              key={contact.id}
               type="button"
-              className={`conversation-tile ${selectedUsername === contact.username ? 'active' : ''}`}
+              className={`conversation-tile ${selectedContactId === contact.id ? 'active' : ''}`}
               onClick={() => setSelectedContact(contact)}
             >
               <img
@@ -226,7 +204,7 @@ function Messenger({ user, profile }) {
           {!loadingList && activeDirectory.length === 0 && (
             <div className="empty-state compact-empty">
               <strong>No operators found</strong>
-              <span>Search by handle or email to start a thread.</span>
+              <span>Search by handle to start a thread.</span>
             </div>
           )}
         </div>
@@ -274,8 +252,8 @@ function Messenger({ user, profile }) {
                 </div>
               ) : (
                 messages.map((message, index) => {
-                  const messageId = message._id || `${message.timestamp}-${index}`;
-                  const isSent = message.sender === profile.username;
+                  const messageId = message.id || `msg-${index}`;
+                  const isSent = message.senderId === user.id;
                   const decodedText = message.originalEnglish || morseToEnglish(message.morseCode);
 
                   return (

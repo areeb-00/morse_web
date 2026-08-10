@@ -58,7 +58,7 @@ function AppFrame({ user, profile, onSignOut, children }) {
             <div className="session-cluster">
               <div className="status-pill">
                 <span className="status-dot" />
-                {user.isDemo ? 'Demo session' : 'Live session'}
+                Live session
               </div>
 
               {profile?.username ? (

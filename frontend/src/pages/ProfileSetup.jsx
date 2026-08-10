@@ -1,27 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { API_ROOT, DEFAULT_AVATAR, DEFAULT_PROGRESS, buildAuthRequest, mergeProgress } from '../lib/platform';
+import {
+  DEFAULT_AVATAR,
+  DEFAULT_PROGRESS,
+  checkUsernameAvailable,
+  upsertProfile,
+} from '../lib/platform';
 
 function ProfileSetup({ user, profile, setProfile, setProgress }) {
   const navigate = useNavigate();
   const [username, setUsername] = useState(profile?.username || '');
   const [bio, setBio] = useState(profile?.bio || '');
-  const [profilePic, setProfilePic] = useState(profile?.profilePic || user?.photoURL || '');
+  const [profilePic, setProfilePic] = useState(profile?.profile_pic || '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setUsername(profile?.username || '');
     setBio(profile?.bio || '');
-    setProfilePic(profile?.profilePic || user?.photoURL || '');
-  }, [profile, user]);
+    setProfilePic(profile?.profile_pic || '');
+  }, [profile]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
-    if (!username.trim()) {
+    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+
+    if (!cleanUsername) {
       setError('Choose a handle so other operators can find you.');
       return;
     }
@@ -29,22 +35,24 @@ function ProfileSetup({ user, profile, setProfile, setProgress }) {
     setSaving(true);
 
     try {
-      const request = await buildAuthRequest(user);
-      const response = await axios.post(
-        `${API_ROOT}/users/profile`,
-        {
-          username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''),
-          bio: bio.trim(),
-          profilePic: profilePic.trim(),
-        },
-        request
-      );
+      const available = await checkUsernameAvailable(cleanUsername, user.id);
+      if (!available) {
+        setError('That handle is already taken. Try another one.');
+        setSaving(false);
+        return;
+      }
 
-      setProfile(response.data);
-      setProgress(mergeProgress(DEFAULT_PROGRESS, response.data.academyProgress));
+      const savedProfile = await upsertProfile(user.id, user.email, {
+        username: cleanUsername,
+        bio: bio.trim(),
+        profilePic: profilePic.trim(),
+      });
+
+      setProfile(savedProfile);
+      setProgress(DEFAULT_PROGRESS);
       navigate('/dashboard');
     } catch (requestError) {
-      setError(requestError.response?.data?.error || requestError.message || 'Unable to save your profile right now.');
+      setError(requestError.message || 'Unable to save your profile right now.');
     } finally {
       setSaving(false);
     }
@@ -56,7 +64,7 @@ function ProfileSetup({ user, profile, setProfile, setProgress }) {
         <p className="eyebrow">Profile setup</p>
         <h2 className="section-title">Create your operator identity</h2>
         <p className="section-copy">
-          Your handle powers the messenger, achievements, and public profile. This is the first step after login for both real and demo sessions.
+          Your handle powers the messenger, achievements, and public profile. This is the first step after login.
         </p>
       </div>
 

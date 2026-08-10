@@ -1,4 +1,4 @@
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { GAME_LIBRARY } from '../data/academy';
 import { buildGameRound, formatClock } from '../lib/platform';
 import {
@@ -43,9 +43,13 @@ function GameArena({ progress, saveProgress }) {
     });
   };
 
-  const finishGameFromEffect = useEffectEvent((finalScore = scoreRef.current) => {
-    void performFinishGame(finalScore);
-  });
+  const performFinishGameCb = useCallback(
+    (finalScore = scoreRef.current) => {
+      void performFinishGame(finalScore);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeGameId, activeGame.scoreLabel, activeGame.duration, progress, bestScore]
+  );
 
   useEffect(() => {
     if (!gameRunning) {
@@ -56,7 +60,7 @@ function GameArena({ progress, saveProgress }) {
     }
 
     if (timeLeft <= 0) {
-      finishGameFromEffect(scoreRef.current);
+      performFinishGameCb(scoreRef.current);
       return;
     }
 
@@ -65,7 +69,7 @@ function GameArena({ progress, saveProgress }) {
     }, 1000);
 
     return () => window.clearTimeout(timerId);
-  }, [gameRunning, timeLeft, activeGameId, activeGame.duration]);
+  }, [gameRunning, timeLeft, activeGameId, activeGame.duration, performFinishGameCb]);
 
   const startGame = (nextGameId = activeGameId) => {
     const selectedGame = GAME_LIBRARY.find((game) => game.id === nextGameId) || GAME_LIBRARY[0];

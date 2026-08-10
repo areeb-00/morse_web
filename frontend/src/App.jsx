@@ -1,14 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
-import axios from 'axios';
+import { supabase } from './lib/supabaseClient';
 import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+  DEFAULT_PROGRESS,
+  fetchProfile,
+  fetchProgress,
+  mergeProgress,
+  saveProgress as saveProgressDb,
+} from './lib/platform';
 import './App.css';
 import AppFrame from './components/AppFrame';
 import { RequireAuth, RequireProfile } from './components/RouteGuards';
@@ -20,138 +19,99 @@ import Messenger from './pages/Messenger';
 import MorseLab from './pages/MorseLab';
 import ProfileSetup from './pages/ProfileSetup';
 import ProfileView from './pages/ProfileView';
-import {
-  API_ROOT,
-  DEFAULT_PROGRESS,
-  buildAuthRequest,
-  buildDemoUser,
-  mergeProgress,
-  socket,
-} from './lib/platform';
 
 function App() {
-  const [firebaseUser, setFirebaseUser] = useState(null);
-  const [demoUser, setDemoUser] = useState(null);
+  const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [progress, setProgress] = useState(DEFAULT_PROGRESS);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const activeUser = demoUser || firebaseUser;
 
-  const fetchProfile = async (currentUser) => {
-    if (!currentUser) {
-      setProfile(null);
-      setProgress(DEFAULT_PROGRESS);
-      return null;
-    }
-
+  const loadProfileAndProgress = useCallback(async (userId) => {
     try {
-      const request = await buildAuthRequest(currentUser);
-      const response = await axios.get(`${API_ROOT}/users/me`, request);
-      setProfile(response.data);
-      setProgress(mergeProgress(DEFAULT_PROGRESS, response.data.academyProgress));
-      return response.data;
-    } catch (error) {
-      if (axios.isAxiosError(error) && error.response?.status === 404) {
-        setProfile(null);
+      const profileData = await fetchProfile(userId);
+      setProfile(profileData);
+
+      if (profileData) {
+        const progressData = await fetchProgress(userId);
+        setProgress(progressData);
+      } else {
         setProgress(DEFAULT_PROGRESS);
-        return null;
       }
-
-      console.error('Failed to fetch profile:', error);
+    } catch (error) {
+      console.error('Failed to load profile/progress:', error);
       setProfile(null);
       setProgress(DEFAULT_PROGRESS);
-      return null;
     }
-  };
-
-  const saveProgress = async (partialProgress) => {
-    if (!activeUser || !profile?.username) {
-      return progress;
-    }
-
-    try {
-      const request = await buildAuthRequest(activeUser);
-      const payload = mergeProgress(progress, partialProgress);
-      const response = await axios.put(`${API_ROOT}/users/progress`, payload, request);
-      const nextProgress = mergeProgress(DEFAULT_PROGRESS, response.data.progress);
-      setProgress(nextProgress);
-      setProfile((current) =>
-        current
-          ? {
-              ...current,
-              achievements: response.data.achievements || current.achievements || [],
-            }
-          : current
-      );
-      return nextProgress;
-    } catch (error) {
-      console.error('Failed to save progress:', error);
-      return progress;
-    }
-  };
+  }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextFirebaseUser) => {
-      setFirebaseUser(nextFirebaseUser);
-
-      if (nextFirebaseUser) {
-        setDemoUser(null);
-        await fetchProfile(nextFirebaseUser);
-      } else if (!demoUser) {
-        setProfile(null);
-        setProgress(DEFAULT_PROGRESS);
+    supabase.auth.getSession().then(({ data: { session: existingSession } }) => {
+      setSession(existingSession);
+      if (existingSession?.user) {
+        setLoadingAuth(true);
+        loadProfileAndProgress(existingSession.user.id).finally(() => setLoadingAuth(false));
+      } else {
+        setLoadingAuth(false);
       }
-
-      setLoadingAuth(false);
     });
 
-    return () => unsubscribe();
-  }, [demoUser]);
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      if (newSession?.user) {
+        setLoadingAuth(true);
+        loadProfileAndProgress(newSession.user.id).finally(() => setLoadingAuth(false));
+      } else {
+        setProfile(null);
+        setProgress(DEFAULT_PROGRESS);
+        setLoadingAuth(false);
+      }
+    });
 
-  useEffect(() => {
-    if (profile?.username) {
-      socket.emit('register-user', {
-        username: profile.username,
-        email: activeUser?.email || '',
-      });
-    }
-  }, [profile?.username, activeUser?.email]);
+    return () => authListener.subscription.unsubscribe();
+  }, [loadProfileAndProgress]);
 
   const handleEmailAuth = async (mode, email, password) => {
-    const action = mode === 'signup' ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
-    const result = await action(auth, email, password);
-    setDemoUser(null);
-    const nextProfile = await fetchProfile(result.user);
-    return { user: result.user, profile: nextProfile };
-  };
+    if (mode === 'signup') {
+      const { data, error } = await supabase.auth.signUp({ email, password });
+      if (error) throw error;
+      return data;
+    }
 
-  const handleGoogleAuth = async () => {
-    const result = await signInWithPopup(auth, googleProvider);
-    setDemoUser(null);
-    const nextProfile = await fetchProfile(result.user);
-    return { user: result.user, profile: nextProfile };
-  };
-
-  const handleDemoAuth = async () => {
-    const nextDemoUser = buildDemoUser();
-    setDemoUser(nextDemoUser);
-    const nextProfile = await fetchProfile(nextDemoUser);
-    return { user: nextDemoUser, profile: nextProfile };
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    return data;
   };
 
   const handleSignOut = async () => {
     setProfile(null);
     setProgress(DEFAULT_PROGRESS);
-
-    if (demoUser) {
-      setDemoUser(null);
-      return;
-    }
-
-    await signOut(auth).catch((error) => {
-      console.error('Sign out failed:', error);
-    });
+    await supabase.auth.signOut();
   };
+
+  const saveProgress = useCallback(
+    async (partialProgress) => {
+      if (!session?.user?.id || !profile?.username) {
+        return progress;
+      }
+
+      try {
+        const result = await saveProgressDb(session.user.id, progress, partialProgress);
+        setProgress(result.progress);
+        setProfile((current) =>
+          current ? { ...current, achievements: result.achievements } : current
+        );
+        return result.progress;
+      } catch (error) {
+        console.error('Failed to save progress:', error);
+        return progress;
+      }
+    },
+    [session?.user?.id, profile?.username, progress]
+  );
+
+  const user = session?.user
+    ? { id: session.user.id, email: session.user.email }
+    : null;
 
   if (loadingAuth) {
     return (
@@ -164,34 +124,30 @@ function App() {
 
   return (
     <Router>
-      <AppFrame user={activeUser} profile={profile} onSignOut={handleSignOut}>
+      <AppFrame user={user} profile={profile} onSignOut={handleSignOut}>
         <Routes>
           <Route
             path="/"
             element={
               <HomePage
-                user={activeUser}
+                user={user}
                 profile={profile}
                 progress={progress}
                 onEmailAuth={handleEmailAuth}
-                onGoogleAuth={handleGoogleAuth}
-                onDemoAuth={handleDemoAuth}
               />
             }
           />
           <Route
             path="/auth"
             element={
-              activeUser ? (
+              user ? (
                 <Navigate to={profile?.username ? '/dashboard' : '/setup'} replace />
               ) : (
                 <HomePage
-                  user={activeUser}
+                  user={user}
                   profile={profile}
                   progress={progress}
                   onEmailAuth={handleEmailAuth}
-                  onGoogleAuth={handleGoogleAuth}
-                  onDemoAuth={handleDemoAuth}
                   forceAuth
                 />
               )
@@ -200,9 +156,9 @@ function App() {
           <Route
             path="/setup"
             element={
-              <RequireAuth user={activeUser}>
+              <RequireAuth user={user}>
                 <ProfileSetup
-                  user={activeUser}
+                  user={user}
                   profile={profile}
                   setProfile={setProfile}
                   setProgress={setProgress}
@@ -213,7 +169,7 @@ function App() {
           <Route
             path="/dashboard"
             element={
-              <RequireProfile user={activeUser} profile={profile}>
+              <RequireProfile user={user} profile={profile}>
                 <Dashboard profile={profile} progress={progress} />
               </RequireProfile>
             }
@@ -221,7 +177,7 @@ function App() {
           <Route
             path="/learn"
             element={
-              <RequireProfile user={activeUser} profile={profile}>
+              <RequireProfile user={user} profile={profile}>
                 <LearnHub progress={progress} saveProgress={saveProgress} />
               </RequireProfile>
             }
@@ -229,7 +185,7 @@ function App() {
           <Route
             path="/games"
             element={
-              <RequireProfile user={activeUser} profile={profile}>
+              <RequireProfile user={user} profile={profile}>
                 <GameArena progress={progress} saveProgress={saveProgress} />
               </RequireProfile>
             }
@@ -237,16 +193,16 @@ function App() {
           <Route
             path="/chat"
             element={
-              <RequireProfile user={activeUser} profile={profile}>
-                <Messenger user={activeUser} profile={profile} />
+              <RequireProfile user={user} profile={profile}>
+                <Messenger user={user} profile={profile} />
               </RequireProfile>
             }
           />
           <Route
             path="/lab"
             element={
-              <RequireProfile user={activeUser} profile={profile}>
-                <MorseLab user={activeUser} profile={profile} />
+              <RequireProfile user={user} profile={profile}>
+                <MorseLab user={user} profile={profile} />
               </RequireProfile>
             }
           />
