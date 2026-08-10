@@ -13,13 +13,12 @@
 }
 
 .surface-card {
-  background:
-    linear-gradient(180deg, rgba(18, 35, 49, 0.92) 0%, rgba(13, 28, 40, 0.9) 100%),
-    var(--panel);
-  border: 1px solid rgba(116, 164, 180, 0.2);
+  background: var(--glass-bg);
+  border: var(--glass-border);
   border-radius: 30px;
-  box-shadow: 0 24px 60px rgba(1, 11, 18, 0.28);
-  backdrop-filter: blur(18px);
+  box-shadow: var(--neo-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .topbar {
@@ -198,7 +197,7 @@
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-deep) 100%);
   color: #061018;
   font-weight: 700;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--neo-shadow);
 }
 
 .action-button:hover,
@@ -210,7 +209,7 @@
 .signal-chip:hover,
 .signal-key:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--neo-shadow);
 }
 
 .action-button.secondary,
@@ -236,8 +235,10 @@
 .stream-entry,
 .score-list div,
 .mini-bars div {
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(138, 177, 190, 0.18);
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   color: var(--text-0);
 }
 
@@ -442,7 +443,10 @@
 .preview-box,
 .prompt-stage,
 .compact-preview {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: var(--neo-shadow-inset);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .tab-row,
@@ -470,6 +474,7 @@
   background: rgba(93, 210, 195, 0.14);
   border-color: rgba(93, 210, 195, 0.36);
   color: var(--text-0);
+  box-shadow: var(--neo-shadow-inset);
 }
 
 .form-stack {
@@ -490,6 +495,12 @@
   padding: 16px 18px;
   border-radius: 18px;
   outline: none;
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  box-shadow: var(--neo-shadow-inset);
+  color: var(--text-0);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .text-area {
@@ -506,7 +517,7 @@
 .game-tile:focus-visible,
 .conversation-tile:focus-visible {
   border-color: var(--line-strong);
-  box-shadow: 0 0 0 3px rgba(93, 210, 195, 0.12);
+  box-shadow: 0 0 0 3px rgba(93, 210, 195, 0.12), var(--neo-shadow-inset);
 }
 
 .divider-line {
@@ -851,8 +862,11 @@
   max-width: 280px;
   padding: 14px 16px;
   border-radius: 18px;
-  border: 1px solid rgba(138, 177, 190, 0.18);
-  background: rgba(255, 255, 255, 0.045);
+  border: var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--neo-shadow-inset);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1137,13 +1151,17 @@
   width: min(76%, 100%);
   padding: 16px 18px;
   border-radius: 22px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
+  border: var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--neo-shadow);
 }
 
 .message-card.sent {
   align-self: flex-end;
   background: rgba(93, 210, 195, 0.12);
+  border-color: rgba(93, 210, 195, 0.3);
 }
 
 .message-card.received {
@@ -1214,8 +1232,11 @@
   margin-top: 24px;
   padding: 18px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--neo-shadow-inset);
 }
 
 .stream-entry {

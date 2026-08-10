@@ -25,6 +25,15 @@
   --radius-sm: 12px;
   --font-sans: 'Space Grotesk', sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
+
+  /* Glassmorphism & Neumorphism variables */
+  --glass-bg: rgba(255, 255, 255, 0.05);
+  --glass-bg-solid: rgba(255, 255, 255, 0.1);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.15);
+  --glass-border-strong: 1px solid rgba(255, 255, 255, 0.25);
+  --glass-blur: blur(20px);
+  --neo-shadow: -4px -4px 10px rgba(255, 255, 255, 0.05), 4px 4px 10px rgba(0, 0, 0, 0.3);
+  --neo-shadow-inset: inset -4px -4px 8px rgba(255, 255, 255, 0.05), inset 4px 4px 8px rgba(0, 0, 0, 0.3);
 }
 
 * {
@@ -42,10 +51,11 @@ body {
   font-family: var(--font-sans);
   color: var(--text-0);
   background:
-    radial-gradient(circle at 15% 20%, rgba(93, 210, 195, 0.12), transparent 32%),
-    radial-gradient(circle at 80% 15%, rgba(255, 179, 92, 0.14), transparent 24%),
-    radial-gradient(circle at 70% 80%, rgba(255, 127, 97, 0.12), transparent 26%),
-    linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 48%, var(--bg-2) 100%);
+    radial-gradient(circle at 15% 20%, rgba(93, 210, 195, 0.3), transparent 45%),
+    radial-gradient(circle at 80% 15%, rgba(255, 179, 92, 0.35), transparent 40%),
+    radial-gradient(circle at 70% 80%, rgba(255, 127, 97, 0.3), transparent 45%),
+    radial-gradient(circle at 30% 70%, rgba(41, 121, 255, 0.25), transparent 50%),
+    linear-gradient(135deg, #101c2a 0%, #15273a 50%, #0c1825 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
